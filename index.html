@@ -1,394 +1,489 @@
-<!DOCTYPE html>
-<html lang="en">
-<head>
-<meta charset="UTF-8">
-<meta name="viewport" content="width=device-width, initial-scale=1.0">
-<meta name="google" content="notranslate" id="noTranslateMeta">
-<title>Client Registration</title>
-<style>
-  @import url('https://fonts.googleapis.com/css2?family=DM+Sans:wght@300;400;500;600&family=DM+Serif+Display&display=swap');
+// ============================================================
+//  CRM SIMPLE — Google Apps Script Backend
+//  Paste this code at: script.google.com (new project)
+// ============================================================
 
-  *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+// ——— CONFIGURATION — EDIT THESE VALUES ———
+const CONFIG = {
+  EMAIL_ADMIN:    'investplayabonita@empresasbern.com',    // Used ONCE to fill the Settings file; afterwards edit it there
+  SHEET_NAME:     'Records',                 // Sheet name inside the records Spreadsheet
+  SPREADSHEET_ID: '',                        // Leave empty: records file auto-created on first run
 
-  :root {
-    --bg: #F5F3EE;
-    --card: #FFFFFF;
-    --accent: #1A3C5E;
-    --accent2: #2D6A9F;
-    --success: #1D6B42;
-    --success-bg: #E6F4EC;
-    --error: #8B1A1A;
-    --error-bg: #FDEAEA;
-    --border: #D8D5CC;
-    --text: #1C1C1C;
-    --muted: #6B6862;
-    --input-bg: #FAFAF8;
-  }
+  SETTINGS_NAME:           'CRM — Settings', // Name of the separate settings file (auto-created)
+  SETTINGS_SPREADSHEET_ID: '',               // Leave empty: auto-created on first run
+};
 
-  body {
-    font-family: 'DM Sans', sans-serif;
-    background: var(--bg);
-    min-height: 100vh;
-    display: flex;
-    align-items: flex-start;
-    justify-content: center;
-    padding: 2rem 1rem 4rem;
-  }
+// Tab names inside the "CRM — Settings" file
+const TAB_ADVISORS = 'Advisors';
+const TAB_SOURCES  = 'Lead Sources';
+const TAB_SETTINGS = 'Settings';
 
-  .wrapper { width: 100%; max-width: 560px; }
+// ——— STARTING VALUES ———
+// Only used ONCE, to fill the Settings file the first time it is created.
+// After that, manage everything directly in the "CRM — Settings" spreadsheet.
+const INITIAL_ADVISORS = [
+  ['Dylan Tyack',     'dylan@lizlarroquette.com'],
+  ['Lincoln McLeod',  'sales@thelincolnrealty.com'],
+  ['Lorena Torrente', 'lorena.torrente@tok-broker.com'],
+  ['Camila Castaño',  'ccastano@advance-ps.com'],
+];
+const INITIAL_SOURCES = ['Lobby', 'Own Lead', 'Campaign Lead', 'Referral', 'Social Media', 'Cold Call', 'Other'];
+// ——————————————————————————————————————————
 
-  .header {
-    text-align: center;
-    margin-bottom: 2rem;
-    padding-top: 1rem;
-  }
+const COLS = { DATE: 1, ADVISOR: 2, NAME: 3, EMAIL: 4, PHONE: 5, SOURCE: 6, NOTES: 7, STATUS: 8 };
 
-  .logo-mark {
-    width: 52px; height: 52px;
-    background: var(--accent);
-    border-radius: 14px;
-    display: flex; align-items: center; justify-content: center;
-    margin: 0 auto 1rem;
-  }
+// ——— GET: check duplicate / confirm / reject ———
+function doGet(e) {
+  try {
+    const action = e.parameter.action;
+    const email  = (e.parameter.email || '').toLowerCase().trim();
 
-  .logo-mark svg { fill: white; width: 26px; height: 26px; }
-
-  .header h1 {
-    font-family: 'DM Serif Display', serif;
-    font-size: 1.75rem;
-    color: var(--text);
-    font-weight: 400;
-    letter-spacing: -0.3px;
-  }
-
-  .header p { color: var(--muted); font-size: 0.875rem; margin-top: 0.375rem; }
-
-  .card {
-    background: var(--card);
-    border-radius: 16px;
-    border: 1px solid var(--border);
-    padding: 2rem;
-  }
-
-  .field { margin-bottom: 1.25rem; }
-
-  label {
-    display: block;
-    font-size: 0.8125rem;
-    font-weight: 500;
-    color: var(--muted);
-    letter-spacing: 0.04em;
-    text-transform: uppercase;
-    margin-bottom: 0.4rem;
-  }
-
-  label span.req { color: var(--accent2); margin-left: 2px; }
-
-  input, select, textarea {
-    width: 100%;
-    padding: 0.65rem 0.875rem;
-    font-family: 'DM Sans', sans-serif;
-    font-size: 0.9375rem;
-    color: var(--text);
-    background: var(--input-bg);
-    border: 1px solid var(--border);
-    border-radius: 8px;
-    outline: none;
-    transition: border-color 0.15s, box-shadow 0.15s;
-    appearance: none;
-  }
-
-  input:focus, select:focus, textarea:focus {
-    border-color: var(--accent2);
-    box-shadow: 0 0 0 3px rgba(45, 106, 159, 0.12);
-    background: #fff;
-  }
-
-  select {
-    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 24 24' fill='none' stroke='%236B6862' stroke-width='2.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpolyline points='6 9 12 15 18 9'%3E%3C/polyline%3E%3C/svg%3E");
-    background-repeat: no-repeat;
-    background-position: right 0.875rem center;
-    padding-right: 2.5rem;
-    cursor: pointer;
-  }
-
-  textarea { resize: vertical; min-height: 80px; }
-
-  .grid-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 1rem; }
-
-  .divider { height: 1px; background: var(--border); margin: 1.5rem 0; }
-
-  .btn {
-    width: 100%;
-    padding: 0.8rem 1.5rem;
-    background: var(--accent);
-    color: white;
-    font-family: 'DM Sans', sans-serif;
-    font-size: 0.9375rem;
-    font-weight: 500;
-    border: none;
-    border-radius: 10px;
-    cursor: pointer;
-    transition: background 0.15s, transform 0.1s;
-    margin-top: 0.5rem;
-    letter-spacing: 0.01em;
-  }
-
-  .btn:hover { background: #162F4A; }
-  .btn:active { transform: scale(0.99); }
-  .btn:disabled { background: #B0B0A8; cursor: not-allowed; transform: none; }
-
-  .alert {
-    padding: 0.875rem 1rem;
-    border-radius: 10px;
-    font-size: 0.875rem;
-    margin-top: 1rem;
-    display: none;
-    line-height: 1.5;
-  }
-
-  .alert.success {
-    background: var(--success-bg);
-    color: var(--success);
-    border: 1px solid #A3D9B8;
-    display: block;
-  }
-
-  .alert.error {
-    background: var(--error-bg);
-    color: var(--error);
-    border: 1px solid #F5B5B5;
-    display: block;
-  }
-
-  .alert.warning {
-    background: #FFF8E6;
-    color: #7A5000;
-    border: 1px solid #F5D580;
-    display: block;
-  }
-
-  .duplicate-info {
-    background: #FFF8E6;
-    border: 1px solid #F5D580;
-    border-radius: 10px;
-    padding: 1rem 1.125rem;
-    display: none;
-    margin-top: 0.5rem;
-  }
-
-  .duplicate-info .di-title {
-    font-size: 0.8rem;
-    font-weight: 600;
-    color: #7A5000;
-    text-transform: uppercase;
-    letter-spacing: 0.04em;
-    margin-bottom: 0.625rem;
-  }
-
-  .duplicate-info .di-row {
-    display: flex;
-    justify-content: space-between;
-    font-size: 0.8375rem;
-    color: #5A3A00;
-    padding: 0.25rem 0;
-    border-bottom: 1px solid #F5D58066;
-  }
-
-  .duplicate-info .di-row:last-child { border-bottom: none; }
-  .duplicate-info .di-label { color: #9A7000; font-size: 0.78rem; }
-
-  .spinner {
-    width: 18px; height: 18px;
-    border: 2px solid rgba(255,255,255,0.3);
-    border-top-color: white;
-    border-radius: 50%;
-    animation: spin 0.7s linear infinite;
-    display: inline-block;
-    vertical-align: middle;
-    margin-right: 8px;
-  }
-
-  @keyframes spin { to { transform: rotate(360deg); } }
-
-  .required-note { font-size: 0.775rem; color: var(--muted); margin-bottom: 1.25rem; }
-</style>
-</head>
-<body>
-
-<div class="wrapper">
-  <div class="header">
-    <div class="logo-mark">
-      <svg viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg">
-        <path d="M12 2C8.13 2 5 5.13 5 9c0 2.61 1.38 4.88 3.44 6.19L7 22h10l-1.44-6.81C17.62 13.88 19 11.61 19 9c0-3.87-3.13-7-7-7zm0 2c2.76 0 5 2.24 5 5 0 2.02-1.2 3.77-2.95 4.6L13 22h-2l-1.05-8.4C8.2 12.77 7 11.02 7 9c0-2.76 2.24-5 5-5z"/>
-      </svg>
-    </div>
-    <h1>Client Registration</h1>
-    <p>Fill out the form to register a new prospect</p>
-  </div>
-
-  <div class="card">
-    <p class="required-note">Fields marked with <strong style="color:#2D6A9F">*</strong> are required.</p>
-
-    <div class="field">
-      <label for="asesor">Sales Advisor <span class="req">*</span></label>
-      <select id="asesor" required>
-        <option value="">— Select your name —</option>
-        <!-- EDIT: Replace with your advisors' actual names -->
-        <option value="Dylan Tyack">Dylan Tyack</option>
-        <option value="Lincoln McLeod">Lincoln McLeod</option>
-        <option value="Lorena Torrente">Lorena Torrente</option>
-        <option value="Camila Castaño">Camila Castaño</option>
-      </select>
-    </div>
-
-    <div class="divider"></div>
-
-    <div class="field">
-      <label for="nombre">Full Name <span class="req">*</span></label>
-      <input type="text" id="nombre" placeholder="e.g. John Smith" required>
-    </div>
-
-    <div class="field">
-      <label for="email">Email Address <span class="req">*</span></label>
-      <input type="email" id="email" placeholder="client@email.com" required>
-      <div class="duplicate-info" id="duplicateBox">
-        <div class="di-title">⚠ Email already registered</div>
-        <div class="di-row"><span class="di-label">Registered by:</span><span id="di-asesor">—</span></div>
-        <div class="di-row"><span class="di-label">Date:</span><span id="di-fecha">—</span></div>
-        <div class="di-row"><span class="di-label">Client name:</span><span id="di-nombre">—</span></div>
-        <div class="di-row"><span class="di-label">Source:</span><span id="di-fuente">—</span></div>
-      </div>
-    </div>
-
-    <div class="grid-2">
-      <div class="field">
-        <label for="telefono">Phone Number</label>
-        <input type="tel" id="telefono" placeholder="+1 000-000-0000">
-      </div>
-      <div class="field">
-        <label for="fuente">Lead Source <span class="req">*</span></label>
-        <select id="fuente" required>
-          <option value="">— Select —</option>
-          <option value="Lobby">Lobby</option>
-          <option value="Own Lead">Own Lead</option>
-          <option value="Campaign Lead">Campaign Lead</option>
-          <option value="Referral">Referral</option>
-          <option value="Social Media">Social Media</option>
-          <option value="Cold Call">Cold Call</option>
-          <option value="Other">Other</option>
-        </select>
-      </div>
-    </div>
-
-    <div class="field">
-      <label for="notas">Additional Notes</label>
-      <textarea id="notas" placeholder="Relevant client information, interest, observations..."></textarea>
-    </div>
-
-    <button class="btn" id="submitBtn" onclick="submitForm()">Register Client</button>
-
-    <div class="alert" id="alertBox"></div>
-  </div>
-</div>
-
-<script>
-  // =============================================
-  // PASTE YOUR GOOGLE WEB APP URL HERE
-  // =============================================
-  const SCRIPT_URL = 'https://script.google.com/macros/s/AKfycbzzTWP3iC7fOv11W2_A5Gz8JHlGa91rQa_Ba006YJ4vsabaWdnMkbDR-U2m8Nkz8oTjuA/exec';
-  // =============================================
-
-  let checkTimeout = null;
-
-  document.getElementById('email').addEventListener('input', function() {
-    clearTimeout(checkTimeout);
-    const email = this.value.trim();
-    const box = document.getElementById('duplicateBox');
-
-    if (!email || !email.includes('@')) {
-      box.style.display = 'none';
-      return;
-    }
-
-    checkTimeout = setTimeout(() => checkDuplicate(email), 700);
-  });
-
-  async function checkDuplicate(email) {
-    try {
-      const res = await fetch(`${SCRIPT_URL}?action=check&email=${encodeURIComponent(email)}`);
-      const data = await res.json();
-      const box = document.getElementById('duplicateBox');
-
-      if (data.exists) {
-        document.getElementById('di-asesor').textContent = data.asesor || '—';
-        document.getElementById('di-fecha').textContent  = data.fecha  || '—';
-        document.getElementById('di-nombre').textContent = data.nombre || '—';
-        document.getElementById('di-fuente').textContent = data.fuente || '—';
-        box.style.display = 'block';
-      } else {
-        box.style.display = 'none';
+    // ——— Confirm (admin clicks ✅ button) ———
+    if (action === 'confirm' && email) {
+      const sheet = getSheet();
+      const data  = sheet.getDataRange().getValues();
+      for (let i = 1; i < data.length; i++) {
+        if ((data[i][COLS.EMAIL - 1] || '').toLowerCase().trim() === email) {
+          const status = data[i][COLS.STATUS - 1];
+          if (status === 'Confirmed') return HtmlService.createHtmlOutput(confirmPage('already', data[i][COLS.NAME - 1], data[i][COLS.ADVISOR - 1]));
+          if (status === 'Duplicate') return HtmlService.createHtmlOutput(confirmPage('already_duplicate', data[i][COLS.NAME - 1], data[i][COLS.ADVISOR - 1]));
+          sheet.getRange(i + 1, COLS.STATUS).setValue('Confirmed');
+          const payload = buildPayload(data[i]);
+          sendAdvisorSuccessNotification(payload, data[i][COLS.DATE - 1]);
+          return HtmlService.createHtmlOutput(confirmPage('success', data[i][COLS.NAME - 1], data[i][COLS.ADVISOR - 1]));
+        }
       }
-    } catch(e) { /* silent */ }
-  }
-
-  async function submitForm() {
-    const btn   = document.getElementById('submitBtn');
-    const alert = document.getElementById('alertBox');
-
-    const asesor   = document.getElementById('asesor').value;
-    const nombre   = document.getElementById('nombre').value.trim();
-    const email    = document.getElementById('email').value.trim();
-    const telefono = document.getElementById('telefono').value.trim();
-    const fuente   = document.getElementById('fuente').value;
-    const notas    = document.getElementById('notas').value.trim();
-
-    alert.className = 'alert';
-    alert.style.display = 'none';
-
-    if (!asesor || !nombre || !email || !fuente) {
-      alert.className = 'alert error';
-      alert.textContent = 'Please fill in all required fields.';
-      return;
+      return HtmlService.createHtmlOutput(confirmPage('notfound', '', ''));
     }
 
-    const emailReg = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
-    if (!emailReg.test(email)) {
-      alert.className = 'alert error';
-      alert.textContent = 'Please enter a valid email address.';
-      return;
-    }
-
-    btn.disabled = true;
-    btn.innerHTML = '<span class="spinner"></span>Saving...';
-
-    try {
-      const payload = { action: 'register', asesor, nombre, email, telefono, fuente, notas };
-
-      const res  = await fetch(SCRIPT_URL, { method: 'POST', body: JSON.stringify(payload) });
-      const data = await res.json();
-
-      if (data.status === 'duplicate') {
-        alert.className = 'alert warning';
-        alert.textContent = `⚠ This email is already registered by ${data.asesor} on ${data.fecha}. The record was not saved.`;
-      } else if (data.status === 'success') {
-        alert.className = 'alert success';
-        alert.textContent = '✓ Client registered successfully. The information has been saved to the system.';
-        ['nombre','email','telefono','notas'].forEach(id => document.getElementById(id).value = '');
-        document.getElementById('fuente').value = '';
-        document.getElementById('asesor').value = '';
-        document.getElementById('duplicateBox').style.display = 'none';
-      } else {
-        throw new Error('Unexpected response');
+    // ——— Reject / Mark as duplicate (admin clicks 🔴 button) ———
+    if (action === 'reject' && email) {
+      const sheet = getSheet();
+      const data  = sheet.getDataRange().getValues();
+      for (let i = 1; i < data.length; i++) {
+        if ((data[i][COLS.EMAIL - 1] || '').toLowerCase().trim() === email) {
+          const status = data[i][COLS.STATUS - 1];
+          if (status === 'Confirmed') return HtmlService.createHtmlOutput(confirmPage('already', data[i][COLS.NAME - 1], data[i][COLS.ADVISOR - 1]));
+          if (status === 'Duplicate') return HtmlService.createHtmlOutput(confirmPage('already_duplicate', data[i][COLS.NAME - 1], data[i][COLS.ADVISOR - 1]));
+          sheet.getRange(i + 1, COLS.STATUS).setValue('Duplicate');
+          const payload = buildPayload(data[i]);
+          sendAdvisorDuplicateNotification(payload);
+          return HtmlService.createHtmlOutput(confirmPage('rejected', data[i][COLS.NAME - 1], data[i][COLS.ADVISOR - 1]));
+        }
       }
-    } catch(e) {
-      alert.className = 'alert error';
-      alert.textContent = 'Error submitting the form. Please check your connection and try again.';
-    } finally {
-      btn.disabled = false;
-      btn.textContent = 'Register Client';
+      return HtmlService.createHtmlOutput(confirmPage('notfound', '', ''));
+    }
+
+    // ——— Form options (names only, never emails), read from the Settings file ———
+    if (action === 'config') {
+      return respond({
+        advisors: getActiveAdvisors().map(a => a.name),
+        sources:  getActiveSources(),
+      });
+    }
+    // Kept for the earlier version of the form
+    if (action === 'advisors') {
+      return respond({ advisors: getActiveAdvisors().map(a => a.name) });
+    }
+
+    // ——— Check for duplicate (real-time in form) ———
+    if (action === 'check' && email) {
+      const sheet = getSheet();
+      const data  = sheet.getDataRange().getValues();
+      for (let i = 1; i < data.length; i++) {
+        if ((data[i][COLS.EMAIL - 1] || '').toLowerCase().trim() === email) {
+          return respond({
+            exists: true,
+            asesor: data[i][COLS.ADVISOR - 1],
+            fecha:  formatDate(data[i][COLS.DATE - 1]),
+            nombre: data[i][COLS.NAME - 1],
+            fuente: data[i][COLS.SOURCE - 1],
+          });
+        }
+      }
+      return respond({ exists: false });
+    }
+
+    return respond({ error: 'Unknown action' });
+  } catch(err) {
+    return respond({ error: err.message });
+  }
+}
+
+// ——— POST: register client ———
+function doPost(e) {
+  try {
+    const payload = JSON.parse(e.postData.contents);
+    if (payload.action !== 'register') return respond({ status: 'error', message: 'Invalid action' });
+
+    const email = (payload.email || '').toLowerCase().trim();
+    const sheet = getSheet();
+    const data  = sheet.getDataRange().getValues();
+
+    // Check for duplicate
+    for (let i = 1; i < data.length; i++) {
+      if ((data[i][COLS.EMAIL - 1] || '').toLowerCase().trim() === email) {
+        const originalAdvisor = data[i][COLS.ADVISOR - 1];
+        const originalDate    = data[i][COLS.DATE - 1];
+        sendAdminDuplicateNotification(payload, originalAdvisor, originalDate);
+        sendAdvisorDuplicateNotification(payload);
+        return respond({ status: 'duplicate', asesor: originalAdvisor, fecha: formatDate(originalDate) });
+      }
+    }
+
+    // Append new row with status "Pending"
+    const now = new Date();
+    sheet.appendRow([now, payload.asesor||'', payload.nombre||'', payload.email||'', payload.telefono||'', payload.fuente||'', payload.notas||'', 'Pending']);
+
+    // Notify admin with both buttons
+    sendAdminNotification(payload, now);
+
+    return respond({ status: 'success' });
+  } catch(err) {
+    return respond({ status: 'error', message: err.message });
+  }
+}
+
+// ——— Helpers ———
+
+function buildPayload(row) {
+  return {
+    asesor:   row[COLS.ADVISOR - 1],
+    nombre:   row[COLS.NAME - 1],
+    email:    row[COLS.EMAIL - 1],
+    telefono: row[COLS.PHONE - 1],
+    fuente:   row[COLS.SOURCE - 1],
+    notas:    row[COLS.NOTES - 1],
+  };
+}
+
+function respond(obj) {
+  return ContentService.createTextOutput(JSON.stringify(obj)).setMimeType(ContentService.MimeType.JSON);
+}
+
+// ============================================================
+//  SETTINGS FILE ("CRM — Settings") — advisors, lead sources, admin email
+// ============================================================
+
+function styleHeader(sheet, cols) {
+  sheet.getRange(1, 1, 1, cols).setFontWeight('bold').setBackground('#1A3C5E').setFontColor('#FFFFFF');
+  sheet.setFrozenRows(1);
+}
+
+function addYesNoDropdown(sheet, col) {
+  const rule = SpreadsheetApp.newDataValidation().requireValueInList(['Yes', 'No'], true).build();
+  sheet.getRange(2, col, 500, 1).setDataValidation(rule);
+}
+
+function addNote(sheet, col, text) {
+  sheet.getRange(1, col).setValue(text).setFontStyle('italic').setFontColor('#6B6862');
+  sheet.setColumnWidth(col, 420);
+}
+
+// Fills a tab with its headers and starting rows
+function buildTab(ss, name) {
+  let sheet = ss.getSheetByName(name);
+  if (!sheet) sheet = ss.insertSheet(name);
+
+  if (name === TAB_ADVISORS) {
+    sheet.appendRow(['Advisor Name', 'Email', 'Active']);
+    styleHeader(sheet, 3);
+    sheet.setColumnWidth(1, 200); sheet.setColumnWidth(2, 280); sheet.setColumnWidth(3, 90);
+    INITIAL_ADVISORS.forEach(a => sheet.appendRow([a[0], a[1], 'Yes']));
+    addYesNoDropdown(sheet, 3);
+    addNote(sheet, 5, 'Add a row = new advisor in the form. Set Active to "No" to hide an advisor.');
+  } else if (name === TAB_SOURCES) {
+    sheet.appendRow(['Lead Source', 'Active']);
+    styleHeader(sheet, 2);
+    sheet.setColumnWidth(1, 220); sheet.setColumnWidth(2, 90);
+    INITIAL_SOURCES.forEach(s => sheet.appendRow([s, 'Yes']));
+    addYesNoDropdown(sheet, 2);
+    addNote(sheet, 4, 'Add a row = new option in the "Lead Source" dropdown of the form.');
+  } else if (name === TAB_SETTINGS) {
+    sheet.appendRow(['Setting', 'Value']);
+    styleHeader(sheet, 2);
+    sheet.setColumnWidth(1, 200); sheet.setColumnWidth(2, 320);
+    sheet.appendRow(['Admin Email', CONFIG.EMAIL_ADMIN]);
+    addNote(sheet, 4, 'Admin Email = where new-client and duplicate notifications are sent.');
+  }
+  return sheet;
+}
+
+// Creates the separate settings file with its 3 tabs
+function createSettingsSpreadsheet() {
+  const ss = SpreadsheetApp.create(CONFIG.SETTINGS_NAME);
+  const first = ss.getSheets()[0];
+  first.setName(TAB_ADVISORS);
+  // buildTab reuses the renamed first tab; the other two are inserted
+  buildTab(ss, TAB_ADVISORS);
+  buildTab(ss, TAB_SOURCES);
+  buildTab(ss, TAB_SETTINGS);
+  return ss;
+}
+
+function getSettingsSpreadsheet() {
+  if (CONFIG.SETTINGS_SPREADSHEET_ID) return SpreadsheetApp.openById(CONFIG.SETTINGS_SPREADSHEET_ID);
+
+  const find = () => {
+    const files = DriveApp.getFilesByName(CONFIG.SETTINGS_NAME);
+    return files.hasNext() ? SpreadsheetApp.open(files.next()) : null;
+  };
+
+  let ss = find();
+  if (ss) return ss;
+
+  // Lock so two simultaneous requests don't create two settings files
+  const lock = LockService.getScriptLock();
+  lock.waitLock(20000);
+  try {
+    ss = find();
+    if (!ss) ss = createSettingsSpreadsheet();
+  } finally {
+    lock.releaseLock();
+  }
+  return ss;
+}
+
+// Returns a settings tab (rebuilds it if someone deleted it)
+function getSettingsTab(name) {
+  const ss = getSettingsSpreadsheet();
+  return ss.getSheetByName(name) || buildTab(ss, name);
+}
+
+// Admin email: from the Settings file, falling back to CONFIG
+function getAdminEmail() {
+  try {
+    const rows = getSettingsTab(TAB_SETTINGS).getDataRange().getValues();
+    for (let i = 1; i < rows.length; i++) {
+      if (String(rows[i][0] || '').trim().toLowerCase() === 'admin email') {
+        const v = String(rows[i][1] || '').trim();
+        if (v) return v;
+      }
+    }
+  } catch (err) {
+    Logger.log('getAdminEmail error: ' + err.message);
+  }
+  return CONFIG.EMAIL_ADMIN;
+}
+
+// Lead sources marked Active = Yes → ['Lobby', ...]
+function getActiveSources() {
+  const rows = getSettingsTab(TAB_SOURCES).getDataRange().getValues();
+  const list = [];
+  for (let i = 1; i < rows.length; i++) {
+    const name   = String(rows[i][0] || '').trim();
+    const active = String(rows[i][1] || 'Yes').trim().toLowerCase();
+    if (name && active !== 'no') list.push(name);
+  }
+  return list;
+}
+
+// All advisors marked Active = Yes → [{name, email}]
+function getActiveAdvisors() {
+  const rows = getSettingsTab(TAB_ADVISORS).getDataRange().getValues();
+  const list = [];
+  for (let i = 1; i < rows.length; i++) {
+    const name   = String(rows[i][0] || '').trim();
+    const email  = String(rows[i][1] || '').trim();
+    const active = String(rows[i][2] || 'Yes').trim().toLowerCase();
+    if (name && active !== 'no') list.push({ name: name, email: email });
+  }
+  return list;
+}
+
+function getAdvisorEmail(advisorName) {
+  const target = String(advisorName || '').trim().toLowerCase();
+  const rows = getSettingsTab(TAB_ADVISORS).getDataRange().getValues();
+  for (let i = 1; i < rows.length; i++) {
+    if (String(rows[i][0] || '').trim().toLowerCase() === target) {
+      return String(rows[i][1] || '').trim() || null;
     }
   }
-</script>
-</body>
-</html>
+  return null;
+}
+
+function getScriptUrl() {
+  return ScriptApp.getService().getUrl();
+}
+
+function getSheet() {
+  let ss;
+  if (CONFIG.SPREADSHEET_ID) {
+    ss = SpreadsheetApp.openById(CONFIG.SPREADSHEET_ID);
+  } else {
+    const files = DriveApp.getFilesByName('CRM — Client Records');
+    if (files.hasNext()) {
+      ss = SpreadsheetApp.open(files.next());
+    } else {
+      ss = SpreadsheetApp.create('CRM — Client Records');
+      const sheet = ss.getActiveSheet();
+      sheet.setName(CONFIG.SHEET_NAME);
+      sheet.appendRow(['Date & Time', 'Advisor', 'Full Name', 'Email', 'Phone', 'Lead Source', 'Notes', 'Status']);
+      sheet.getRange(1, 1, 1, 8).setFontWeight('bold').setBackground('#1A3C5E').setFontColor('#FFFFFF');
+      sheet.setFrozenRows(1);
+      sheet.setColumnWidth(1, 160);
+      sheet.setColumnWidth(3, 180);
+      sheet.setColumnWidth(4, 220);
+      sheet.setColumnWidth(7, 280);
+      sheet.setColumnWidth(8, 120);
+    }
+  }
+  const sheet = ss.getSheetByName(CONFIG.SHEET_NAME);
+  if (!sheet) throw new Error(`Sheet "${CONFIG.SHEET_NAME}" not found.`);
+  return sheet;
+}
+
+function formatDate(date) {
+  if (!date) return '—';
+  return new Date(date).toLocaleString('en-US', { day:'2-digit', month:'2-digit', year:'numeric', hour:'2-digit', minute:'2-digit' });
+}
+
+// ——— Confirmation page shown in browser ———
+function confirmPage(type, clientName, advisorName) {
+  const messages = {
+    success:          { icon: '✅', color: '#1D6B42', bg: '#E6F4EC', border: '#A3D9B8', title: 'Registration Confirmed',    body: `<b>${clientName}</b> has been confirmed. <b>${advisorName}</b> has been notified.` },
+    rejected:         { icon: '🔴', color: '#8B1A1A', bg: '#FFF5F5', border: '#F5B5B5', title: 'Marked as Duplicate',       body: `<b>${clientName}</b> has been marked as duplicate. <b>${advisorName}</b> has been notified.` },
+    already:          { icon: '👍', color: '#1A3C5E', bg: '#EAF1F8', border: '#A3C4E0', title: 'Already Confirmed',         body: `<b>${clientName}</b> was already confirmed previously.` },
+    already_duplicate:{ icon: '⚠️', color: '#7A5000', bg: '#FFF8E6', border: '#F5D580', title: 'Already Marked Duplicate',  body: `<b>${clientName}</b> was already marked as duplicate.` },
+    notfound:         { icon: '❌', color: '#8B1A1A', bg: '#FFF5F5', border: '#F5B5B5', title: 'Client Not Found',          body: 'No matching record was found. It may have been deleted.' },
+  };
+  const m = messages[type];
+  return `<!DOCTYPE html><html lang="en"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>${m.title}</title>
+  <style>*{box-sizing:border-box;margin:0;padding:0}body{font-family:Arial,sans-serif;background:#F5F3EE;min-height:100vh;display:flex;align-items:center;justify-content:center;padding:2rem}
+  .card{background:#fff;border-radius:16px;border:1px solid #D8D5CC;padding:2.5rem;max-width:420px;width:100%;text-align:center}
+  .icon{font-size:3rem;margin-bottom:1rem}.title{font-size:1.3rem;font-weight:700;color:${m.color};margin-bottom:.75rem}
+  .body{font-size:.9375rem;color:#444;line-height:1.6;padding:1rem;background:${m.bg};border:1px solid ${m.border};border-radius:8px}
+  </style></head><body><div class="card"><div class="icon">${m.icon}</div><div class="title">${m.title}</div><div class="body">${m.body}</div></div></body></html>`;
+}
+
+// ——— Admin: new registration (with ✅ Confirm + 🔴 Duplicate buttons) ———
+function sendAdminNotification(payload, date) {
+  const confirmUrl = `${getScriptUrl()}?action=confirm&email=${encodeURIComponent(payload.email)}`;
+  const rejectUrl  = `${getScriptUrl()}?action=reject&email=${encodeURIComponent(payload.email)}`;
+  const subject = `🟢 New client registered — ${payload.nombre}`;
+  const html = `
+  <div style="font-family:Arial,sans-serif;max-width:500px;color:#1C1C1C;">
+    <div style="background:#1A3C5E;padding:16px 24px;border-radius:8px 8px 0 0;">
+      <p style="color:white;margin:0;font-size:15px;font-weight:bold;">New Client Registration</p>
+    </div>
+    <div style="background:#F5F3EE;padding:20px 24px;border-radius:0 0 8px 8px;border:1px solid #D8D5CC;">
+      <table style="width:100%;font-size:14px;border-collapse:collapse;margin-bottom:20px;">
+        <tr><td style="padding:8px 0;color:#6B6862;width:120px;">Date:</td><td style="padding:8px 0;font-weight:500;">${formatDate(date)}</td></tr>
+        <tr><td style="padding:8px 0;color:#6B6862;">Advisor:</td><td style="padding:8px 0;font-weight:500;">${payload.asesor}</td></tr>
+        <tr><td style="padding:8px 0;color:#6B6862;">Name:</td><td style="padding:8px 0;font-weight:500;">${payload.nombre}</td></tr>
+        <tr><td style="padding:8px 0;color:#6B6862;">Email:</td><td style="padding:8px 0;">${payload.email}</td></tr>
+        <tr><td style="padding:8px 0;color:#6B6862;">Phone:</td><td style="padding:8px 0;">${payload.telefono||'—'}</td></tr>
+        <tr><td style="padding:8px 0;color:#6B6862;">Source:</td><td style="padding:8px 0;">${payload.fuente}</td></tr>
+        <tr><td style="padding:8px 0;color:#6B6862;vertical-align:top;">Notes:</td><td style="padding:8px 0;">${payload.notas||'—'}</td></tr>
+      </table>
+      <div style="display:flex;gap:12px;justify-content:center;">
+        <a href="${confirmUrl}" style="display:inline-block;background:#1D6B42;color:white;text-decoration:none;padding:12px 24px;border-radius:8px;font-size:14px;font-weight:bold;">✅ Confirm Registration</a>
+        <a href="${rejectUrl}"  style="display:inline-block;background:#8B1A1A;color:white;text-decoration:none;padding:12px 24px;border-radius:8px;font-size:14px;font-weight:bold;">🔴 Mark as Duplicate</a>
+      </div>
+      <p style="font-size:11px;color:#9A9A90;text-align:center;margin-top:12px;">The advisor will be notified based on the action you choose.</p>
+    </div>
+  </div>`;
+  try {
+    MailApp.sendEmail({ to: getAdminEmail(), subject: subject, htmlBody: html });
+  } catch(err) {
+    Logger.log('Admin email error: ' + err.message);
+  }
+}
+
+// ——— Admin: duplicate detected automatically ———
+function sendAdminDuplicateNotification(payload, originalAdvisor, originalDate) {
+  const subject = `🔴 Duplicate client attempt — ${payload.email}`;
+  const html = `
+  <div style="font-family:Arial,sans-serif;max-width:500px;color:#1C1C1C;">
+    <div style="background:#8B1A1A;padding:16px 24px;border-radius:8px 8px 0 0;">
+      <p style="color:white;margin:0;font-size:15px;font-weight:bold;">⚠ Duplicate Registration Attempt</p>
+    </div>
+    <div style="background:#FFF5F5;padding:20px 24px;border-radius:0 0 8px 8px;border:1px solid #F5B5B5;">
+      <p style="font-size:13px;color:#8B1A1A;margin:0 0 16px;">An advisor tried to register an email that already exists in the system.</p>
+      <p style="font-size:12px;font-weight:600;color:#6B6862;text-transform:uppercase;letter-spacing:0.04em;margin:0 0 8px;">Who tried to register it</p>
+      <table style="width:100%;font-size:14px;border-collapse:collapse;margin-bottom:16px;">
+        <tr><td style="padding:6px 0;color:#6B6862;width:140px;">Advisor:</td><td style="padding:6px 0;font-weight:500;">${payload.asesor}</td></tr>
+        <tr><td style="padding:6px 0;color:#6B6862;">Client name:</td><td style="padding:6px 0;">${payload.nombre}</td></tr>
+        <tr><td style="padding:6px 0;color:#6B6862;">Email:</td><td style="padding:6px 0;">${payload.email}</td></tr>
+        <tr><td style="padding:6px 0;color:#6B6862;">Source:</td><td style="padding:6px 0;">${payload.fuente}</td></tr>
+        <tr><td style="padding:6px 0;color:#6B6862;vertical-align:top;">Notes:</td><td style="padding:6px 0;">${payload.notas||'—'}</td></tr>
+      </table>
+      <p style="font-size:12px;font-weight:600;color:#6B6862;text-transform:uppercase;letter-spacing:0.04em;margin:0 0 8px;">Original record</p>
+      <table style="width:100%;font-size:14px;border-collapse:collapse;">
+        <tr><td style="padding:6px 0;color:#6B6862;width:140px;">Registered by:</td><td style="padding:6px 0;font-weight:500;">${originalAdvisor}</td></tr>
+        <tr><td style="padding:6px 0;color:#6B6862;">Date:</td><td style="padding:6px 0;">${formatDate(originalDate)}</td></tr>
+      </table>
+    </div>
+  </div>`;
+  try {
+    MailApp.sendEmail({ to: getAdminEmail(), subject: subject, htmlBody: html });
+  } catch(err) {
+    Logger.log('Admin duplicate email error: ' + err.message);
+  }
+}
+
+// ——— Advisor: confirmed by admin ———
+function sendAdvisorSuccessNotification(payload, date) {
+  const advisorEmail = getAdvisorEmail(payload.asesor);
+  if (!advisorEmail) return;
+  const subject = `✅ Client successfully registered — ${payload.nombre}`;
+  const html = `
+  <div style="font-family:Arial,sans-serif;max-width:500px;color:#1C1C1C;">
+    <div style="background:#1D6B42;padding:16px 24px;border-radius:8px 8px 0 0;">
+      <p style="color:white;margin:0;font-size:15px;font-weight:bold;">✅ Client Successfully Registered</p>
+    </div>
+    <div style="background:#E6F4EC;padding:20px 24px;border-radius:0 0 8px 8px;border:1px solid #A3D9B8;">
+      <p style="font-size:14px;color:#1D6B42;margin:0 0 16px;">Hi ${payload.asesor}, the following client has been confirmed and successfully registered in the system.</p>
+      <table style="width:100%;font-size:14px;border-collapse:collapse;">
+        <tr><td style="padding:8px 0;color:#6B6862;width:120px;">Name:</td><td style="padding:8px 0;font-weight:500;">${payload.nombre}</td></tr>
+        <tr><td style="padding:8px 0;color:#6B6862;">Email:</td><td style="padding:8px 0;">${payload.email}</td></tr>
+        <tr><td style="padding:8px 0;color:#6B6862;">Phone:</td><td style="padding:8px 0;">${payload.telefono||'—'}</td></tr>
+        <tr><td style="padding:8px 0;color:#6B6862;">Source:</td><td style="padding:8px 0;">${payload.fuente}</td></tr>
+      </table>
+    </div>
+  </div>`;
+  try {
+    MailApp.sendEmail({ to: advisorEmail, subject: subject, htmlBody: html });
+  } catch(err) {
+    Logger.log('Advisor success email error: ' + err.message);
+  }
+}
+
+// ——— Advisor: duplicate (automatic or rejected by admin) ———
+function sendAdvisorDuplicateNotification(payload) {
+  const advisorEmail = getAdvisorEmail(payload.asesor);
+  if (!advisorEmail) return;
+  const subject = `🔴 Duplicate client — Registration not possible`;
+  const html = `
+  <div style="font-family:Arial,sans-serif;max-width:500px;color:#1C1C1C;">
+    <div style="background:#8B1A1A;padding:16px 24px;border-radius:8px 8px 0 0;">
+      <p style="color:white;margin:0;font-size:15px;font-weight:bold;">🔴 Duplicate Client</p>
+    </div>
+    <div style="background:#FFF5F5;padding:20px 24px;border-radius:0 0 8px 8px;border:1px solid #F5B5B5;">
+      <p style="font-size:14px;color:#8B1A1A;margin:0 0 16px;">Hi ${payload.asesor}, the client you tried to register already exists in the system. It is not possible to proceed with this registration.</p>
+      <table style="width:100%;font-size:14px;border-collapse:collapse;">
+        <tr><td style="padding:8px 0;color:#6B6862;width:120px;">Name:</td><td style="padding:8px 0;font-weight:500;">${payload.nombre}</td></tr>
+        <tr><td style="padding:8px 0;color:#6B6862;">Email:</td><td style="padding:8px 0;">${payload.email}</td></tr>
+      </table>
+      <p style="font-size:13px;color:#8B1A1A;margin:16px 0 0;">Please contact your supervisor for further instructions.</p>
+    </div>
+  </div>`;
+  try {
+    MailApp.sendEmail({ to: advisorEmail, subject: subject, htmlBody: html });
+  } catch(err) {
+    Logger.log('Advisor duplicate email error: ' + err.message);
+  }
+}
+
+// ——— Run this manually to verify setup ———
+function test_setup() {
+  const sheet = getSheet();
+  Logger.log('✅ Sheet ready: ' + sheet.getName());
+  Logger.log('📊 Spreadsheet URL: ' + sheet.getParent().getUrl());
+  const settings = getSettingsSpreadsheet();
+  Logger.log('⚙️ Settings file (edit advisors / sources / admin email here): ' + settings.getUrl());
+  Logger.log('👥 Active advisors: ' + getActiveAdvisors().map(a => a.name).join(', '));
+  Logger.log('🏷️ Lead sources: ' + getActiveSources().join(', '));
+  Logger.log('📧 Admin email: ' + getAdminEmail());
+}
